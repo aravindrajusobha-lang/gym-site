@@ -96,10 +96,10 @@ header {
     min-height: 100vh;
 
     background:
-        url("C:\Users\YTC CHINTAPALLI\Desktop\SHIVA PRASAD\avilanscape.jpeg");
+        url("../assets/images/hero-bodybuilder.jpg");
 
     background-size: cover;
-    background-position: center;
+    background-position: 78% center;
 
     position: relative;
 
@@ -121,8 +121,9 @@ header {
     background:
         linear-gradient(
             90deg,
-            rgba(0,0,0,0.9),
-            rgba(0,0,0,0.5)
+            rgba(0,0,0,0.82) 0%,
+            rgba(0,0,0,0.52) 48%,
+            rgba(0,0,0,0.12) 100%
         );
 }
 
@@ -265,6 +266,7 @@ header {
     margin-bottom: 15px;
 }
 
+.section-title h1,
 .section-title h2 {
     font-family: 'Oswald', sans-serif;
 
@@ -301,6 +303,7 @@ header {
     object-fit: cover;
 }
 
+.about-content h2,
 .about-content h3 {
 
     font-size: 30px;
@@ -385,6 +388,7 @@ header {
     margin-bottom: 20px;
 }
 
+.service-card h2,
 .service-card h3 {
 
     margin-bottom: 15px;
@@ -399,8 +403,84 @@ header {
     line-height: 1.7;
 }
 
+.facilities-page .facilities {
+    min-height: calc(100vh - 120px);
+    padding: 80px 8%;
+    background: #0b0b0b;
+}
+
+.facility-intro {
+    max-width: 650px;
+    margin: -25px auto 45px;
+    color: #aaa;
+    line-height: 1.8;
+    text-align: center;
+}
+
+.facility-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 22px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.facility-card {
+    min-height: 220px;
+    padding: 30px;
+    background: #161616;
+    border: 1px solid #252525;
+    border-bottom: 3px solid #e63946;
+}
+
+.facility-card .icon {
+    font-size: 36px;
+    margin-bottom: 18px;
+}
+
+.facility-card h2 {
+    margin-bottom: 12px;
+    font-size: 20px;
+}
+
+.facility-card p {
+    color: #aaa;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
 
 /* ================= MEMBERSHIP ================= */
+
+.content-page header {
+    position: relative;
+    background: #050505;
+}
+
+.content-page .logo {
+    color: white;
+    text-decoration: none;
+}
+
+.about-page .about,
+.programs-page .about,
+.programs-page .services {
+    min-height: calc(100vh - 120px);
+}
+
+.membership-page header {
+    position: relative;
+    background: #050505;
+}
+
+.membership-page .logo {
+    color: white;
+    text-decoration: none;
+}
+
+.membership-page .membership {
+    min-height: calc(100vh - 120px);
+}
 
 .membership {
 
@@ -612,11 +692,27 @@ header {
 
 /* ================= CONTACT ================= */
 
+.contact-page header {
+    position: relative;
+    background: #0b0b0b;
+}
+
+.contact-page .logo {
+    color: white;
+    text-decoration: none;
+}
+
 .contact {
 
     padding: 100px 8%;
 
     background: #111;
+}
+
+.contact-page .contact {
+    min-height: calc(100vh - 90px);
+    display: flex;
+    align-items: center;
 }
 
 .contact-container {
@@ -766,6 +862,166 @@ footer p {
     color: #e63946;
 }
 
+/* ================= MEMBER PORTAL ================= */
+
+.member-page {
+    min-height: 100vh;
+    padding: 32px 20px;
+    background:
+        linear-gradient(rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.94)),
+        url("https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1600&q=80") center / cover fixed;
+}
+
+.member-shell {
+    width: min(100%, 560px);
+    margin: 0 auto;
+}
+
+.member-brand {
+    display: inline-block;
+    color: white;
+    font-weight: 800;
+    font-size: 20px;
+    text-decoration: none;
+}
+
+.member-brand span {
+    color: #e63946;
+}
+
+.member-back {
+    float: right;
+    margin-top: 6px;
+    color: #ccc;
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.member-card {
+    margin-top: 42px;
+    padding: 38px;
+    background: #111;
+    border: 1px solid #292929;
+}
+
+.member-card h1 {
+    margin-bottom: 12px;
+    font-family: 'Oswald', sans-serif;
+    font-size: 38px;
+}
+
+.member-card h1 span {
+    color: #e63946;
+}
+
+.member-intro {
+    margin-bottom: 25px;
+    color: #aaa;
+    line-height: 1.6;
+}
+
+.auth-tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+}
+
+.auth-tab {
+    flex: 1;
+    padding: 12px;
+    color: #bbb;
+    background: #1b1b1b;
+    border: 1px solid #333;
+    cursor: pointer;
+    font: inherit;
+}
+
+.auth-tab.active {
+    color: white;
+    border-color: #e63946;
+    background: #35171a;
+}
+
+.member-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.member-form label {
+    margin-top: 7px;
+    color: #ddd;
+    font-size: 13px;
+}
+
+.member-form input {
+    width: 100%;
+    padding: 14px;
+    color: white;
+    background: #181818;
+    border: 1px solid #333;
+    font: inherit;
+}
+
+.member-form input:focus {
+    outline: 1px solid #e63946;
+}
+
+.member-form small {
+    color: #888;
+}
+
+.member-submit {
+    width: 100%;
+    margin-top: 15px;
+    padding: 15px;
+    color: white;
+    background: #e63946;
+    border: 0;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.member-submit:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.member-status {
+    min-height: 20px;
+    margin-top: 15px;
+    color: #f28a92;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.member-details {
+    margin: 25px 0;
+    border-top: 1px solid #333;
+}
+
+.member-details div {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 15px 0;
+    border-bottom: 1px solid #333;
+}
+
+.member-details dt {
+    color: #999;
+}
+
+.member-details dd {
+    color: white;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+[hidden] {
+    display: none !important;
+}
+
 
 /* ================= MOBILE RESPONSIVE ================= */
 
@@ -819,6 +1075,7 @@ footer p {
         align-items: flex-start;
     }
 
+    .section-title h1,
     .section-title h2 {
         font-size: 38px;
     }
@@ -833,6 +1090,24 @@ footer p {
 
     .stats {
         gap: 20px;
+    }
+
+    .member-card {
+        margin-top: 28px;
+        padding: 25px 20px;
+    }
+
+    .member-card h1 {
+        font-size: 32px;
+    }
+
+    .member-details div {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .member-details dd {
+        text-align: left;
     }
 
 }

@@ -14,10 +14,13 @@ const CONTACT_MESSAGES_FILE = path.join(__dirname, "data", "contact-messages.jso
 const MAX_BODY_BYTES = 10 * 1024;
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_COOKIE_NAME = "gym_session";
+const OWNER_COOKIE_NAME = "gym_owner";
+const OWNER_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000;
+const ownerSessions = new Map();
 const PAGE_ROUTES = {
-    "/about": "/about.html",
+    "/about": "/programs.html",
     "/contact": "/contact.html",
-    "/explore-gym": "/about.html",
+    "/explore-gym": "/programs.html",
     "/facilities": "/facilities.html",
     "/membership": "/membership.html",
     "/programs": "/programs.html",
@@ -344,6 +347,84 @@ async function handleContact(request, response) {
     sendJson(response, 201, { message: "Thanks for contacting us. We will be in touch soon." });
 }
 
+function isOwnerRequest(request) {
+    const token = getCookies(request)[OWNER_COOKIE_NAME];
+    const expiresAt = token && ownerSessions.get(token);
+    if (!expiresAt || expiresAt <= Date.now()) {
+        if (token) ownerSessions.delete(token);
+        return false;
+    }
+    return true;
+}
+
+async function handleOwnerRoute(request, response, pathname) {
+    if (pathname === "/api/owner/login" && request.method === "POST") {
+        if (!process.env.OWNER_PASSWORD) {
+            sendJson(response, 503, { error: "Set OWNER_PASSWORD in the backend .env file to enable owner access." });
+            return;
+        }
+        const body = await readJsonObject(request, response);
+        if (!body) return;
+        const supplied = Buffer.from(typeof body.password === "string" ? body.password : "");
+        const expected = Buffer.from(process.env.OWNER_PASSWORD);
+        if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+            sendJson(response, 401, { error: "Owner password is incorrect." });
+            return;
+        }
+        const token = randomBytes(32).toString("hex");
+        ownerSessions.set(token, Date.now() + OWNER_SESSION_LIFETIME_MS);
+        const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+        response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${OWNER_SESSION_LIFETIME_MS / 1000}${secure}`);
+        sendJson(response, 200, { message: "Owner signed in." });
+        return;
+    }
+
+    if (pathname === "/api/owner/logout" && request.method === "POST") {
+        const token = getCookies(request)[OWNER_COOKIE_NAME];
+        if (token) ownerSessions.delete(token);
+        response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+        sendJson(response, 200, { message: "Owner signed out." });
+        return;
+    }
+
+    if (pathname === "/api/owner/stats" && request.method === "GET") {
+        if (!isOwnerRequest(request)) {
+            sendJson(response, 401, { error: "Please sign in as the gym owner." });
+            return;
+        }
+        const now = new Date();
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const contactText = await fs.readFile(CONTACT_MESSAGES_FILE, "utf8").catch((error) => {
+            if (error.code === "ENOENT") return "";
+            throw error;
+        });
+        const contacts = contactText.split(/\r?\n/).filter(Boolean).map((line) => {
+            try { return JSON.parse(line); } catch { return null; }
+        }).filter(Boolean);
+        const contactCountThisMonth = contacts.filter((entry) => new Date(entry.submittedAt) >= monthStart).length;
+        const membersCollection = database?.collection("members");
+        const [memberCount, memberCountThisMonth, latestMembers] = membersCollection
+            ? await Promise.all([
+                membersCollection.countDocuments(),
+                membersCollection.countDocuments({ createdAt: { $gte: monthStart } }),
+                membersCollection.find({}, { projection: { fullName: 1, email: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+            ])
+            : [0, 0, []];
+        sendJson(response, 200, {
+            members: memberCount,
+            newMembersThisMonth: memberCountThisMonth,
+            inquiries: contacts.length,
+            newInquiriesThisMonth: contactCountThisMonth,
+            latestMembers: latestMembers.map((member) => ({ fullName: member.fullName, email: member.email, createdAt: member.createdAt })),
+            updatedAt: now.toISOString(),
+            databaseConnected: Boolean(database),
+        });
+        return;
+    }
+
+    sendJson(response, 404, { error: "Owner API route not found." });
+}
+
 async function serveFrontend(request, response, pathname) {
     let decodedPath;
     try {
@@ -390,6 +471,11 @@ const server = http.createServer(async (request, response) => {
 
         if (url.pathname.startsWith("/api/auth/")) {
             await handleAuthRoute(request, response, url.pathname);
+            return;
+        }
+
+        if (url.pathname.startsWith("/api/owner/")) {
+            await handleOwnerRoute(request, response, url.pathname);
             return;
         }
 

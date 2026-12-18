@@ -1,0 +1,21 @@
+{
+  "name": "body-care-gym",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "mongodb": "^7.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --config vite.config.js",
+    "dev:api": "node backend/server.js",
+    "build": "vite build --config vite.config.js",
+    "start": "node backend/server.js"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}

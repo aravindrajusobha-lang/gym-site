@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Member Portal | Body Care Gym</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="member-page">
+    <main class="member-shell">
+        <a class="member-brand" href="/">BODY<span>CARE</span> GYM</a>
+        <a class="member-back" href="/">Back to gym website</a>
+
+        <section class="member-card" id="auth-panel">
+            <p class="premium-text">BODY CARE GYM</p>
+            <h1>MEMBER <span>PORTAL</span></h1>
+            <p class="member-intro">Create your member account or sign in to view your dashboard.</p>
+
+            <div class="auth-tabs" role="tablist" aria-label="Member account">
+                <button class="auth-tab active" id="show-register" type="button" role="tab" aria-selected="true">
+                    Register
+                </button>
+                <button class="auth-tab" id="show-login" type="button" role="tab" aria-selected="false">
+                    Sign in
+                </button>
+            </div>
+
+            <form class="member-form" id="register-form">
+                <label for="register-name">Full name</label>
+                <input id="register-name" name="fullName" type="text" autocomplete="name" minlength="2" maxlength="100" required>
+
+                <label for="register-email">Email address</label>
+                <input id="register-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+
+                <label for="register-phone">Phone number</label>
+                <input id="register-phone" name="phone" type="tel" autocomplete="tel" minlength="7" maxlength="30" required>
+
+                <label for="register-password">Password</label>
+                <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+                <small>Use at least 10 characters.</small>
+
+                <button class="member-submit" type="submit">CREATE ACCOUNT</button>
+            </form>
+
+            <form class="member-form" id="login-form" hidden>
+                <label for="login-email">Email address</label>
+                <input id="login-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+
+                <label for="login-password">Password</label>
+                <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+
+                <button class="member-submit" type="submit">SIGN IN</button>
+            </form>
+
+            <p class="member-status" id="auth-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="member-card dashboard-card" id="dashboard-panel" hidden>
+            <p class="premium-text">MEMBER DASHBOARD</p>
+            <h1>WELCOME, <span id="dashboard-name"></span></h1>
+            <p class="member-intro">Your Body Care Gym member profile.</p>
+
+            <dl class="member-details">
+                <div>
+                    <dt>Email</dt>
+                    <dd id="dashboard-email"></dd>
+                </div>
+                <div>
+                    <dt>Phone</dt>
+                    <dd id="dashboard-phone"></dd>
+                </div>
+                <div>
+                    <dt>Member since</dt>
+                    <dd id="dashboard-created"></dd>
+                </div>
+                <div>
+                    <dt>Account status</dt>
+                    <dd>Registered</dd>
+                </div>
+            </dl>
+
+            <button class="member-submit" id="logout-button" type="button">SIGN OUT</button>
+            <p class="member-status" id="dashboard-status" role="status" aria-live="polite"></p>
+        </section>
+    </main>
+    <script src="js/register.js" defer></script>
+</body>
+</html>
