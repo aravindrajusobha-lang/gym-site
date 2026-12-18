@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createHash, randomBytes, scrypt: scryptCallback, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
-require("dotenv").config();
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 const { MongoClient } = require("mongodb");
 
 const scrypt = promisify(scryptCallback);
@@ -17,6 +17,7 @@ const SESSION_COOKIE_NAME = "gym_session";
 const OWNER_COOKIE_NAME = "gym_owner";
 const OWNER_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000;
 const ownerSessions = new Map();
+const ownerEventClients = new Map();
 const PAGE_ROUTES = {
     "/about": "/programs.html",
     "/contact": "/contact.html",
@@ -54,12 +55,14 @@ const PROGRAMS = [
 ];
 const MEMBERSHIP_PLANS = [
     {
+        id: "basic",
         name: "BASIC",
         priceInRupees: 999,
         features: ["Gym Access", "Basic Equipment", "General Guidance", "Fitness Environment"],
         buttonLabel: "GET STARTED",
     },
     {
+        id: "premium",
         name: "PREMIUM",
         priceInRupees: 1499,
         features: ["Full Gym Access", "Personal Guidance", "Workout Plan", "Priority Support"],
@@ -67,6 +70,7 @@ const MEMBERSHIP_PLANS = [
         featured: true,
     },
     {
+        id: "pro",
         name: "PRO",
         priceInRupees: 1999,
         features: ["Premium Gym Access", "Personal Trainer", "Customized Workout", "Fitness Consultation"],
@@ -108,7 +112,45 @@ function getSafeUser(user) {
         email: user.email,
         phone: user.phone,
         createdAt: user.createdAt,
+        membership: user.membership ? {
+            planId: user.membership.planId,
+            planName: user.membership.planName,
+            amountInRupees: user.membership.amountInRupees,
+            paymentMethod: user.membership.paymentMethod,
+            paymentStatus: user.membership.paymentStatus,
+            status: user.membership.status,
+            paidAt: user.membership.paidAt,
+        } : null,
     };
+}
+
+function createDemoMembership(planId, paymentMethod) {
+    const plan = MEMBERSHIP_PLANS.find((candidate) => candidate.id === planId);
+    const allowedMethods = new Set(["upi_demo", "card_demo", "cash_at_gym"]);
+    if (!plan || !allowedMethods.has(paymentMethod)) return null;
+    const paymentPending = paymentMethod === "cash_at_gym";
+    return {
+        planId: plan.id,
+        planName: plan.name,
+        amountInRupees: plan.priceInRupees,
+        paymentMethod,
+        paymentStatus: paymentPending ? "pending" : "demo_paid",
+        status: paymentPending ? "pending_payment" : "active",
+        paidAt: paymentPending ? null : new Date(),
+        updatedAt: new Date(),
+    };
+}
+
+function broadcastOwnerEvent(eventName, payload) {
+    const message = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const [response, token] of ownerEventClients) {
+        if (!ownerSessions.has(token) || ownerSessions.get(token) <= Date.now() || response.destroyed) {
+            ownerEventClients.delete(response);
+            if (!response.destroyed) response.end();
+            continue;
+        }
+        response.write(message);
+    }
 }
 
 async function connectDatabase() {
@@ -148,6 +190,78 @@ async function startSession(userId, response) {
     setSessionCookie(response, token, SESSION_LIFETIME_MS / 1000);
 }
 
+async function sendMemberRegistrationConfirmation(member) {
+    if (member.membership?.paymentStatus !== "demo_paid") {
+        return {
+            email: { status: "skipped", reason: "Payment is pending." },
+            sms: { status: "skipped", reason: "Payment is pending." },
+        };
+    }
+
+    const planName = member.membership.planName;
+    const amount = member.membership.amountInRupees;
+    const confirmationText = `Hi ${member.fullName}, your ${planName} membership at Body Care Gym is confirmed. Amount: Rs. ${amount}. This was a demo payment; no money was charged.`;
+    const outcomes = {};
+
+    const resendConfigured = process.env.RESEND_API_KEY && process.env.RESEND_FROM;
+    if (!resendConfigured) {
+        outcomes.email = { status: "not_configured" };
+    } else {
+        try {
+            const emailResponse = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    from: process.env.RESEND_FROM,
+                    to: [member.email],
+                    subject: "Your Body Care Gym membership is confirmed",
+                    text: `${confirmationText}\n\nSign in to your member portal to view your membership details.`,
+                }),
+                signal: AbortSignal.timeout(10000),
+            });
+            if (!emailResponse.ok) throw new Error(`Resend returned HTTP ${emailResponse.status}`);
+            outcomes.email = { status: "accepted" };
+        } catch (error) {
+            console.error("Member confirmation email failed:", error.message);
+            outcomes.email = { status: "failed" };
+        }
+    }
+
+    const twilioConfigured = process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER;
+    if (!twilioConfigured) {
+        outcomes.sms = { status: "not_configured" };
+    } else if (!/^\+[1-9]\d{7,14}$/.test(member.phone.replace(/[\s().-]/g, ""))) {
+        outcomes.sms = { status: "invalid_phone" };
+    } else {
+        try {
+            const form = new URLSearchParams({
+                To: member.phone.replace(/[\s().-]/g, ""),
+                From: process.env.TWILIO_PHONE_NUMBER,
+                Body: confirmationText,
+            });
+            const credentials = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64");
+            const smsResponse = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(process.env.TWILIO_ACCOUNT_SID)}/Messages.json`, {
+                method: "POST",
+                headers: {
+                    Authorization: `Basic ${credentials}`,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: form,
+                signal: AbortSignal.timeout(10000),
+            });
+            if (!smsResponse.ok) throw new Error(`Twilio returned HTTP ${smsResponse.status}`);
+            outcomes.sms = { status: "accepted" };
+        } catch (error) {
+            console.error("Member confirmation SMS failed:", error.message);
+            outcomes.sms = { status: "failed" };
+        }
+    }
+    return outcomes;
+}
+
 async function getSessionMember(request) {
     const token = getCookies(request)[SESSION_COOKIE_NAME];
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {
@@ -176,6 +290,12 @@ async function handleRegistration(request, response) {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
+    const membership = createDemoMembership(body.planId, body.paymentMethod);
+
+    if (!membership) {
+        sendJson(response, 400, { error: "Choose a membership plan and demo payment method to register." });
+        return;
+    }
 
     if (
         fullName.length < 2 ||
@@ -204,6 +324,7 @@ async function handleRegistration(request, response) {
             passwordSalt: salt.toString("hex"),
             passwordHash: passwordHash.toString("hex"),
             createdAt: new Date(),
+            membership,
         });
     } catch (error) {
         if (error.code === 11000) {
@@ -215,7 +336,10 @@ async function handleRegistration(request, response) {
 
     const member = await database.collection("members").findOne({ _id: result.insertedId });
     await startSession(result.insertedId, response);
-    sendJson(response, 201, { member: getSafeUser(member) });
+    const safeMember = getSafeUser(member);
+    broadcastOwnerEvent("member-joined", { member: safeMember });
+    const confirmation = await sendMemberRegistrationConfirmation(member);
+    sendJson(response, 201, { member: safeMember, confirmation });
 }
 
 async function handleLogin(request, response) {
@@ -244,6 +368,26 @@ async function handleLogin(request, response) {
     sendJson(response, 200, { member: getSafeUser(member) });
 }
 
+async function handleMembershipSelection(request, response) {
+    const body = await readJsonObject(request, response);
+    if (!body) return;
+    const currentMember = await getSessionMember(request);
+    if (!currentMember) {
+        sendJson(response, 401, { error: "Please sign in to update your membership." });
+        return;
+    }
+    const membership = createDemoMembership(body.planId, body.paymentMethod);
+    if (!membership) {
+        sendJson(response, 400, { error: "Choose a valid plan and demo payment method." });
+        return;
+    }
+    await database.collection("members").updateOne({ _id: currentMember._id }, { $set: { membership } });
+    const member = await database.collection("members").findOne({ _id: currentMember._id });
+    const safeMember = getSafeUser(member);
+    sendJson(response, 200, { member: safeMember });
+    broadcastOwnerEvent("membership-updated", { member: safeMember });
+}
+
 async function handleAuthRoute(request, response, pathname) {
     if (pathname === "/api/auth/logout" && request.method === "POST") {
         const token = getCookies(request)[SESSION_COOKIE_NAME];
@@ -269,6 +413,11 @@ async function handleAuthRoute(request, response, pathname) {
 
     if (pathname === "/api/auth/login" && request.method === "POST") {
         await handleLogin(request, response);
+        return;
+    }
+
+    if (pathname === "/api/auth/membership" && request.method === "POST") {
+        await handleMembershipSelection(request, response);
         return;
     }
 
@@ -344,7 +493,7 @@ async function handleContact(request, response) {
 
     await fs.mkdir(path.dirname(CONTACT_MESSAGES_FILE), { recursive: true });
     await fs.appendFile(CONTACT_MESSAGES_FILE, `${JSON.stringify(submission)}\n`, "utf8");
-    sendJson(response, 201, { message: "Thanks for contacting us. We will be in touch soon." });
+    sendJson(response, 201, { message: "Thanks! Your message has been saved for the gym team to review." });
 }
 
 function isOwnerRequest(request) {
@@ -379,9 +528,45 @@ async function handleOwnerRoute(request, response, pathname) {
         return;
     }
 
+    if (pathname === "/api/owner/events" && request.method === "GET") {
+        const token = getCookies(request)[OWNER_COOKIE_NAME];
+        if (!isOwnerRequest(request)) {
+            sendJson(response, 401, { error: "Please sign in as the gym owner." });
+            return;
+        }
+        response.writeHead(200, {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+        });
+        response.write("retry: 4000\n\n");
+        ownerEventClients.set(response, token);
+        const heartbeat = setInterval(() => {
+            if (response.destroyed || !ownerSessions.has(token) || ownerSessions.get(token) <= Date.now()) {
+                clearInterval(heartbeat);
+                ownerEventClients.delete(response);
+                if (!response.destroyed) response.end();
+                return;
+            }
+            response.write(": keep-alive\n\n");
+        }, 20000);
+        heartbeat.unref();
+        response.on("close", () => {
+            clearInterval(heartbeat);
+            ownerEventClients.delete(response);
+        });
+        return;
+    }
+
     if (pathname === "/api/owner/logout" && request.method === "POST") {
         const token = getCookies(request)[OWNER_COOKIE_NAME];
         if (token) ownerSessions.delete(token);
+        for (const [stream, sessionToken] of ownerEventClients) {
+            if (sessionToken === token) {
+                ownerEventClients.delete(stream);
+                if (!stream.destroyed) stream.end();
+            }
+        }
         response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
         sendJson(response, 200, { message: "Owner signed out." });
         return;
@@ -403,19 +588,44 @@ async function handleOwnerRoute(request, response, pathname) {
         }).filter(Boolean);
         const contactCountThisMonth = contacts.filter((entry) => new Date(entry.submittedAt) >= monthStart).length;
         const membersCollection = database?.collection("members");
-        const [memberCount, memberCountThisMonth, latestMembers] = membersCollection
+        const [memberCount, memberCountThisMonth, latestMembers, demoPaymentSummary] = membersCollection
             ? await Promise.all([
                 membersCollection.countDocuments(),
                 membersCollection.countDocuments({ createdAt: { $gte: monthStart } }),
-                membersCollection.find({}, { projection: { fullName: 1, email: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+                membersCollection.find({}, { projection: { fullName: 1, email: 1, createdAt: 1, membership: 1 } }).sort({ "membership.updatedAt": -1, createdAt: -1 }).limit(5).toArray(),
+                membersCollection.aggregate([
+                    { $match: { "membership.paymentStatus": "demo_paid" } },
+                    { $group: { _id: null, count: { $sum: 1 }, revenue: { $sum: "$membership.amountInRupees" } } },
+                ]).toArray(),
             ])
-            : [0, 0, []];
+            : [0, 0, [], []];
+        const paymentSummary = demoPaymentSummary[0] || { count: 0, revenue: 0 };
         sendJson(response, 200, {
             members: memberCount,
             newMembersThisMonth: memberCountThisMonth,
+            demoPayments: paymentSummary.count,
+            demoRevenueInRupees: paymentSummary.revenue,
             inquiries: contacts.length,
             newInquiriesThisMonth: contactCountThisMonth,
-            latestMembers: latestMembers.map((member) => ({ fullName: member.fullName, email: member.email, createdAt: member.createdAt })),
+            latestInquiries: contacts.slice(-5).reverse().map((entry) => ({
+                name: entry.name,
+                phone: entry.phone,
+                email: entry.email,
+                message: entry.message,
+                submittedAt: entry.submittedAt,
+            })),
+            latestMembers: latestMembers.map((member) => ({
+                fullName: member.fullName,
+                email: member.email,
+                createdAt: member.createdAt,
+                membership: member.membership ? {
+                    planName: member.membership.planName,
+                    amountInRupees: member.membership.amountInRupees,
+                    paymentMethod: member.membership.paymentMethod,
+                    paymentStatus: member.membership.paymentStatus,
+                    status: member.membership.status,
+                } : null,
+            })),
             updatedAt: now.toISOString(),
             databaseConnected: Boolean(database),
         });

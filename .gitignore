@@ -4,3 +4,4 @@
 !.env.example
 backend/data/*.jsonl
 backend/data/*.tmp
+/frontend/dist/
