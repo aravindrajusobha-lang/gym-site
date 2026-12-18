@@ -1,15 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { requestApi, apiUrl, API_BASE_URL } from "./api.js";
 
-async function ownerApi(path, options) {
-  const response = await fetch(path, {
-    ...options,
-    headers: { "Content-Type": "application/json", ...options?.headers },
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "The request could not be completed.");
-  return data;
-}
+const ownerApi = requestApi;
 
 export default function OwnerDashboard() {
   const [stats, setStats] = useState(null);
@@ -34,7 +27,7 @@ export default function OwnerDashboard() {
 
   function connectToMemberUpdates() {
     stream.current?.close();
-    stream.current = new EventSource("/api/owner/events");
+    stream.current = new EventSource(apiUrl("/api/owner/events"), { withCredentials: Boolean(API_BASE_URL) });
     const handleMemberUpdate = (event) => {
       const { member } = JSON.parse(event.data);
       setNotification(event.type === "member-joined"

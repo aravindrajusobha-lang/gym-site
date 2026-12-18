@@ -32,6 +32,12 @@ Configure these values in `backend/.env`, then restart `npm run dev:api`:
 
 Each channel is optional. The registration still succeeds if delivery is not configured or a provider fails; the member portal reports each channel's result. Keep `backend/.env` private and never commit provider credentials.
 
+## Deploy the frontend and API separately
+
+Vercel hosts the Vite frontend, while `backend/server.js` must run as a Node web service (for example, on Render). The Vite `/api` proxy only works during local development. Set `VITE_API_BASE_URL` in Vercel to the backend's public HTTPS URL (for example, `https://your-api.onrender.com`) and redeploy the frontend. Set `FRONTEND_ORIGINS` in the backend service to the exact deployed Vercel origin (for example, `https://your-site.vercel.app`); include any preview origins you need, comma-separated. Keep `VITE_API_BASE_URL` blank locally to continue using the Vite proxy.
+
+The membership page includes local plan data so its cards can still render while the API is unavailable. Registration, sign-in, contact submissions, and the owner dashboard still require a healthy deployed backend and MongoDB connection.
+
 ## Gym image
 
 Place the gym photo at `frontend/assets/images/gym.jpeg`. The About section uses this project-relative path.

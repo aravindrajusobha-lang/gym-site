@@ -16,6 +16,12 @@ const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_COOKIE_NAME = "gym_session";
 const OWNER_COOKIE_NAME = "gym_owner";
 const OWNER_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000;
+const FRONTEND_ORIGINS = new Set(
+    (process.env.FRONTEND_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+);
 const ownerSessions = new Map();
 const ownerEventClients = new Map();
 const PAGE_ROUTES = {
@@ -98,10 +104,10 @@ function getCookies(request) {
 }
 
 function setSessionCookie(response, token, maxAge) {
-    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+    const cookiePolicy = process.env.NODE_ENV === "production" ? "; Secure; SameSite=None" : "; SameSite=Lax";
     response.setHeader(
         "Set-Cookie",
-        `${SESSION_COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`,
+        `${SESSION_COOKIE_NAME}=${token}; HttpOnly${cookiePolicy}; Path=/; Max-Age=${maxAge}`,
     );
 }
 
@@ -522,8 +528,8 @@ async function handleOwnerRoute(request, response, pathname) {
         }
         const token = randomBytes(32).toString("hex");
         ownerSessions.set(token, Date.now() + OWNER_SESSION_LIFETIME_MS);
-        const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-        response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${OWNER_SESSION_LIFETIME_MS / 1000}${secure}`);
+        const cookiePolicy = process.env.NODE_ENV === "production" ? "; Secure; SameSite=None" : "; SameSite=Lax";
+        response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=${token}; HttpOnly${cookiePolicy}; Path=/; Max-Age=${OWNER_SESSION_LIFETIME_MS / 1000}`);
         sendJson(response, 200, { message: "Owner signed in." });
         return;
     }
@@ -567,7 +573,8 @@ async function handleOwnerRoute(request, response, pathname) {
                 if (!stream.destroyed) stream.end();
             }
         }
-        response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+        const cookiePolicy = process.env.NODE_ENV === "production" ? "; Secure; SameSite=None" : "; SameSite=Lax";
+        response.setHeader("Set-Cookie", `${OWNER_COOKIE_NAME}=; HttpOnly${cookiePolicy}; Path=/; Max-Age=0`);
         sendJson(response, 200, { message: "Owner signed out." });
         return;
     }
@@ -669,6 +676,24 @@ const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
 
     try {
+        const origin = request.headers.origin;
+        if (origin) {
+            if (!FRONTEND_ORIGINS.has(origin)) {
+                sendJson(response, 403, { error: "This website is not allowed to access the gym API." });
+                return;
+            }
+            response.setHeader("Access-Control-Allow-Origin", origin);
+            response.setHeader("Access-Control-Allow-Credentials", "true");
+            response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+            response.setHeader("Vary", "Origin");
+            if (request.method === "OPTIONS") {
+                response.writeHead(204);
+                response.end();
+                return;
+            }
+        }
+
         if (request.method === "GET" && url.pathname === "/api/programs") {
             sendJson(response, 200, { programs: PROGRAMS });
             return;

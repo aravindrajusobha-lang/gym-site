@@ -1,15 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { requestApi } from "./api.js";
+import { DEFAULT_MEMBERSHIP_PLANS } from "./membershipPlans.js";
 
-async function memberApi(path, options) {
-  const response = await fetch(path, {
-    ...options,
-    headers: { "Content-Type": "application/json", ...options?.headers },
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "The request could not be completed.");
-  return data;
-}
+const memberApi = requestApi;
 
 const paymentLabels = {
   upi_demo: "Demo UPI",
@@ -22,7 +16,7 @@ export default function MemberPortal() {
   const queryPlan = searchParams.get("plan") || "";
   const [mode, setMode] = useState("register");
   const [member, setMember] = useState(null);
-  const [plans, setPlans] = useState([]);
+  const [plans, setPlans] = useState(DEFAULT_MEMBERSHIP_PLANS);
   const [planId, setPlanId] = useState(queryPlan);
   const [paymentMethod, setPaymentMethod] = useState("upi_demo");
   const [status, setStatus] = useState("");
@@ -30,7 +24,7 @@ export default function MemberPortal() {
 
   useEffect(() => setPlanId(queryPlan), [queryPlan]);
   useEffect(() => {
-    memberApi("/api/membership-plans").then((data) => setPlans(data.plans)).catch((error) => setStatus(error.message));
+    memberApi("/api/membership-plans").then((data) => setPlans(data.plans)).catch(() => setStatus("Showing plans. Online registration may be temporarily unavailable."));
     memberApi("/api/auth/me").then((data) => setMember(data.member)).catch(() => {});
   }, []);
 
